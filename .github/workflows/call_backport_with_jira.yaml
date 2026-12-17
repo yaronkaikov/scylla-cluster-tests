@@ -44,13 +44,16 @@ jobs:
   # Adds promoted-to-* labels and triggers/continues the backports for merged commits.
   backport-on-push:
     if: github.event_name == 'push'
-    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@fb443b926322db1bd8dcac03cdad6c240fc1c4e4 # main
+    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@ac32c8e272f1e66a05724946ec6c087bbc43c19f # main
     with:
       event_type: 'push'
+      # Backport branches live in the scylla-cluster-tests-backports fork, where developers can push
+      branch_repo: scylla-cluster-tests-backports
       base_branch: ${{ github.ref }}
       commits: ${{ github.event.before }}..${{ github.sha }}
     secrets:
-      gh_token: ${{ secrets.AUTO_BACKPORT_TOKEN }}
+      app_client_id: ${{ secrets.BACKPORT_APP_CLIENT_ID }}
+      app_private_key: ${{ secrets.BACKPORT_APP_PRIVATE_KEY }}
       jira_auth: ${{ secrets.USER_AND_KEY_FOR_JIRA_AUTOMATION }}
       dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
       dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -65,16 +68,19 @@ jobs:
       && startsWith(github.event.label.name, 'backport/')
       && github.event.label.name != 'backport/none'
       && !endsWith(github.event.label.name, '-done')
-    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@fb443b926322db1bd8dcac03cdad6c240fc1c4e4 # main
+    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@ac32c8e272f1e66a05724946ec6c087bbc43c19f # main
     with:
       event_type: 'labeled'
+      # Backport branches live in the scylla-cluster-tests-backports fork, where developers can push
+      branch_repo: scylla-cluster-tests-backports
       base_branch: refs/heads/${{ github.event.pull_request.base.ref }}
       pull_request_number: ${{ github.event.pull_request.number }}
       head_commit: ${{ github.event.pull_request.base.sha }}
       label_name: ${{ github.event.label.name }}
       pr_state: ${{ github.event.pull_request.state }}
     secrets:
-      gh_token: ${{ secrets.AUTO_BACKPORT_TOKEN }}
+      app_client_id: ${{ secrets.BACKPORT_APP_CLIENT_ID }}
+      app_private_key: ${{ secrets.BACKPORT_APP_PRIVATE_KEY }}
       jira_auth: ${{ secrets.USER_AND_KEY_FOR_JIRA_AUTOMATION }}
       dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
       dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -83,14 +89,31 @@ jobs:
   # with 'cascade_backport', create the backport PR for the next lower version.
   backport-chain:
     if: github.event_name == 'pull_request_target' && github.event.action == 'closed' && github.event.pull_request.merged == true
-    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@fb443b926322db1bd8dcac03cdad6c240fc1c4e4 # main
+    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@ac32c8e272f1e66a05724946ec6c087bbc43c19f # main
     with:
       event_type: 'chain'
+      # Backport branches live in the scylla-cluster-tests-backports fork, where developers can push
+      branch_repo: scylla-cluster-tests-backports
       base_branch: refs/heads/${{ github.event.pull_request.base.ref }}
       pull_request_number: ${{ github.event.pull_request.number }}
       pr_body: ${{ github.event.pull_request.body }}
     secrets:
-      gh_token: ${{ secrets.AUTO_BACKPORT_TOKEN }}
+      app_client_id: ${{ secrets.BACKPORT_APP_CLIENT_ID }}
+      app_private_key: ${{ secrets.BACKPORT_APP_PRIVATE_KEY }}
       jira_auth: ${{ secrets.USER_AND_KEY_FOR_JIRA_AUTOMATION }}
       dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
       dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  # Delete the branch of a closed backport PR in the scylla-cluster-tests-backports fork:
+  # auto-delete on merge does not cover fork branches, nor PRs closed without merging.
+  backport-cleanup:
+    if: github.event_name == 'pull_request_target' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == 'scylladb/scylla-cluster-tests-backports' && startsWith(github.event.pull_request.head.ref, 'backport/')
+    uses: scylladb/github-automation/.github/workflows/backport-with-jira.yaml@ac32c8e272f1e66a05724946ec6c087bbc43c19f # main
+    with:
+      event_type: 'closed'
+      branch_repo: scylla-cluster-tests-backports
+      base_branch: refs/heads/${{ github.event.pull_request.base.ref }}
+      pull_request_number: ${{ github.event.pull_request.number }}
+    secrets:
+      app_client_id: ${{ secrets.BACKPORT_APP_CLIENT_ID }}
+      app_private_key: ${{ secrets.BACKPORT_APP_PRIVATE_KEY }}
